@@ -1,0 +1,14 @@
+{
+  "10kHz_3.5A": {
+    "diff_il_cmean_A": {
+      "slope_A_per_duty": -248.76749999999998,
+      "offset_at_0_A": -0.11704,
+      "zero_at": -0.0004704794637563187
+    },
+    "diff_il_mean_A": {
+      "slope_A_per_duty": -259.955,
+      "offset_at_0_A": -0.11873,
+      "zero_at": -0.0004567328960781674
+    }
+  }
+}

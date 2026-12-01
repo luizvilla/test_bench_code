@@ -1,0 +1,26 @@
+{
+  "50kHz_3.5A": {
+    "diff_il_cmean_A": {
+      "slope_A_per_duty": -120.97249999999998,
+      "offset_at_0_A": -0.04747,
+      "zero_at": -0.0003924032321395359
+    },
+    "diff_il_mean_A": {
+      "slope_A_per_duty": -110.50000000000021,
+      "offset_at_0_A": -0.3396600000000001,
+      "zero_at": -0.0030738461538461484
+    }
+  },
+  "100kHz_3.5A": {
+    "diff_il_cmean_A": {
+      "slope_A_per_duty": -199.5,
+      "offset_at_0_A": -0.029050000000000006,
+      "zero_at": -0.00014561403508771934
+    },
+    "diff_il_mean_A": {
+      "slope_A_per_duty": -196.92499999999998,
+      "offset_at_0_A": -0.03044,
+      "zero_at": -0.00015457661546273963
+    }
+  }
+}

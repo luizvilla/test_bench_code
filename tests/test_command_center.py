@@ -122,3 +122,30 @@ def test_resonance_bump_is_flagged_at_its_frequency_only(tmp_path):
     data = cc.build_data(session, os.path.join(session, "command-center.html"))
     flagged = {(p["f_kHz"], p["step"]) for p in data["points"] if p["resonance_candidate"]}
     assert flagged == {(30.0, s) for s in range(1, 8)}
+
+
+def test_reports_are_rendered_newest_first(session):
+    os.makedirs(os.path.join(session, "reports"))
+    with open(os.path.join(session, "reports", "a.md"), "w") as fh:
+        fh.write("# Grid debrief\n\n**Verdict:** see `x.csv` <b>.\n\n| f | P |\n|---|---|\n| 50 | 3.5 |\n\n- one\n- two\n")
+    os.utime(os.path.join(session, "reports", "a.md"), (1, 1))
+    with open(os.path.join(session, "reports", "b.md"), "w") as fh:
+        fh.write("# Later\n\ntext\n")
+    data = cc.build_data(session, os.path.join(session, "command-center.html"))
+    assert [r["title"] for r in data["reports"]] == ["Later", "Grid debrief"]
+    h = data["reports"][1]["html"]
+    assert "<b>Verdict:</b>" in h and "<code>x.csv</code>" in h and "&lt;b&gt;" in h
+    assert "<th>f</th>" in h and "<td>3.5</td>" in h and "<li>two</li>" in h
+
+
+def test_screenshots_become_labelled_pngs(tmp_path):
+    from PIL import Image
+    d = tmp_path / "configs" / "G" / "PhaseShift" / "Voltage_60_50kHz"
+    d.mkdir(parents=True)
+    for n in ("scopeData2.bmp", "scopeData1.bmp", "scope-Inverted-Data1.bmp", "scopeFrames_High_60V.bmp"):
+        Image.new("RGB", (4, 4)).save(d / n)
+    links = cc.shot_links(sorted(str(p) for p in d.glob("*.bmp")), str(tmp_path))
+    assert [(x["kind"], x["label"]) for x in links] == [("frame", "1"), ("frame", "2"), ("inverted", "inv 1"), ("high", "high")]
+    for x in links:
+        assert x["href"].startswith(cc.SHOTS_DIR + "/") and x["href"].endswith(".png")
+        assert (tmp_path / x["href"]).is_file()

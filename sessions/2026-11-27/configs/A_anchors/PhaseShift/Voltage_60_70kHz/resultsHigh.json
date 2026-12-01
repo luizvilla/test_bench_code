@@ -1,0 +1,22 @@
+{
+    "1": {
+        "type": "FALLINGEDGES",
+        "channel": 4,
+        "value": 210.0
+    },
+    "2": {
+        "type": "FALLINGEDGES",
+        "channel": 2,
+        "value": 210.0
+    },
+    "3": {
+        "type": "AMPL",
+        "channel": 1,
+        "value": 9.4
+    },
+    "4": {
+        "type": "TOP",
+        "channel": 3,
+        "value": 60.0
+    }
+}

@@ -1,0 +1,121 @@
+{
+    "Data1": {
+        "1": {
+            "type": "FREQ",
+            "channel": 1,
+            "value": 70000.0
+        },
+        "2": {
+            "type": "AMPL",
+            "channel": 2,
+            "value": 1.33
+        },
+        "3": {
+            "type": "RMS",
+            "channel": 2,
+            "value": 0.491
+        }
+    },
+    "Data2": {
+        "1": {
+            "type": "FREQ",
+            "channel": 1,
+            "value": 70000.0
+        },
+        "2": {
+            "type": "AMPL",
+            "channel": 2,
+            "value": 2.07
+        },
+        "3": {
+            "type": "RMS",
+            "channel": 2,
+            "value": 0.942
+        }
+    },
+    "Data3": {
+        "1": {
+            "type": "FREQ",
+            "channel": 1,
+            "value": 70000.0
+        },
+        "2": {
+            "type": "AMPL",
+            "channel": 2,
+            "value": 3.07
+        },
+        "3": {
+            "type": "RMS",
+            "channel": 2,
+            "value": 1.37
+        }
+    },
+    "Data4": {
+        "1": {
+            "type": "FREQ",
+            "channel": 1,
+            "value": 70000.0
+        },
+        "2": {
+            "type": "AMPL",
+            "channel": 2,
+            "value": 4.07
+        },
+        "3": {
+            "type": "RMS",
+            "channel": 2,
+            "value": 1.78
+        }
+    },
+    "Data5": {
+        "1": {
+            "type": "FREQ",
+            "channel": 1,
+            "value": 70000.0
+        },
+        "2": {
+            "type": "AMPL",
+            "channel": 2,
+            "value": 5.13
+        },
+        "3": {
+            "type": "RMS",
+            "channel": 2,
+            "value": 2.1
+        }
+    },
+    "Data6": {
+        "1": {
+            "type": "FREQ",
+            "channel": 1,
+            "value": 70000.0
+        },
+        "2": {
+            "type": "AMPL",
+            "channel": 2,
+            "value": 6.07
+        },
+        "3": {
+            "type": "RMS",
+            "channel": 2,
+            "value": 2.4
+        }
+    },
+    "Data7": {
+        "1": {
+            "type": "FREQ",
+            "channel": 1,
+            "value": 70000.0
+        },
+        "2": {
+            "type": "AMPL",
+            "channel": 2,
+            "value": 7.07
+        },
+        "3": {
+            "type": "RMS",
+            "channel": 2,
+            "value": 2.66
+        }
+    }
+}

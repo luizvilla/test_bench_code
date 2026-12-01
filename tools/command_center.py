@@ -6,7 +6,7 @@ Usage (repository root, in the venv):
 
 SESSION_DIR defaults to sessions/2026-11-27. Reads what supervisor_script.py writes,
 SESSION_DIR/configs/<group>/PhaseShift/Voltage_<V>_<F>kHz/ (config json, DMM CSVs, results.json,
-scope screenshots), runs each group through calculations/loss_breakdown.py (the model lives
+scope screenshots) and the debriefs in SESSION_DIR/reports/*.md (shown at the top), runs each group through calculations/loss_breakdown.py (the model lives
 there only) and writes SESSION_DIR/command-center.html. Plotly is embedded: the page needs no
 internet. --watch regenerates whenever a results file changes; the page then reloads itself.
 Changes nothing but the output page.
@@ -50,6 +50,39 @@ def _finite(x):
     return None if x is None or (isinstance(x, float) and not math.isfinite(x)) else x
 
 
+SHOTS_DIR = "command-center-shots"  # PNG copies of the scope BMPs, next to the page
+
+
+def _shot_label(name: str) -> tuple:
+    """(sort key, label) of one scope screenshot: frames first, then inverted frames, then the high timebase."""
+    n = re.search(r"Data(\d+)", name)
+    inv = "inverted" in name.lower()
+    if n:
+        return (1 if inv else 0, int(n.group(1))), ("inv " if inv else "") + n.group(1)
+    return (2, 1 if inv else 0), "high" + (" inv" if inv else "")
+
+
+def shot_links(shots: list, out_dir: str) -> list:
+    """[{label, kind, href}] for a folder's screenshots, as PNGs in out_dir/SHOTS_DIR (BMPs do not show in
+    every browser). Converted once, again only when the BMP is newer; the BMP stays the link if PIL is missing."""
+    links = []
+    for s in shots:
+        key, label = _shot_label(os.path.basename(s))
+        rel = os.path.relpath(s, out_dir)
+        png = os.path.join(out_dir, SHOTS_DIR, os.path.splitext(rel.replace("..", "_"))[0] + ".png")
+        try:
+            if not os.path.exists(png) or os.path.getmtime(png) < os.path.getmtime(s):
+                from PIL import Image
+                os.makedirs(os.path.dirname(png), exist_ok=True)
+                Image.open(s).save(png + ".tmp", "PNG", optimize=True)
+                os.replace(png + ".tmp", png)
+            href = os.path.relpath(png, out_dir)
+        except Exception:  # half-written BMP or no PIL: link the original
+            href = rel
+        links.append((key, {"label": label, "kind": ["frame", "inverted", "high"][key[0]], "href": href}))
+    return [x for _, x in sorted(links, key=lambda t: t[0])]
+
+
 def scan_folder(d: str, out_dir: str) -> dict:
     """What one config folder holds. status: 'done' (results.json + both DMM CSVs), 'partial', 'not run'."""
     m = re.search(r"Voltage_(\d+)_(\d+)kHz$", d)
@@ -90,7 +123,7 @@ def scan_folder(d: str, out_dir: str) -> dict:
         "expected_frames": cfg.get("nbPointsI"),
         "scope_freq_Hz": freqs,
         "dmm": dmm,
-        "shots": [os.path.relpath(s, out_dir) for s in shots],
+        "shots": shot_links(shots, out_dir),
         "dead_time_comp": int(cfg.get("DeadTimeComp", 0) or 0),
         "updated": max((os.path.getmtime(p) for p in produced), default=None),
     }
@@ -142,6 +175,89 @@ def resonance_flags(points: pd.DataFrame) -> pd.Series:
             inl = new
         flags.loc[g.index] = ~inl
     return flags
+
+
+# --------------------------------------------------------------------------- reports
+
+
+def _inline(text: str) -> str:
+    """Escaped text with `code`, **bold**, *em* and [links](url)."""
+    parts = re.split(r"(`[^`]+`)", text)
+    out = []
+    for p in parts:
+        if p.startswith("`") and p.endswith("`") and len(p) > 1:
+            out.append(f"<code>{e(p[1:-1])}</code>")
+            continue
+        p = e(p, quote=False)
+        p = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", r'<a href="\2">\1</a>', p)
+        p = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", p)
+        p = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"<i>\1</i>", p)
+        out.append(p)
+    return "".join(out)
+
+
+def markdown_html(md: str) -> str:
+    """The Markdown subset the session reports use: headings, paragraphs, lists, pipe tables, inline marks."""
+    out, para, lines, i = [], [], md.splitlines(), 0
+
+    def flush():
+        if para:
+            out.append("<p>" + _inline(" ".join(para)) + "</p>")
+            para.clear()
+
+    while i < len(lines):
+        line = lines[i].rstrip()
+        m = re.match(r"(#{1,4})\s+(.*)", line)
+        if not line.strip():
+            flush()
+        elif m:
+            flush()
+            lvl = min(len(m.group(1)) + 2, 6)  # the page's own h1/h2 stay above the report's
+            out.append(f"<h{lvl}>{_inline(m.group(2))}</h{lvl}>")
+        elif line.lstrip().startswith("|"):
+            flush()
+            rows = []
+            while i < len(lines) and lines[i].lstrip().startswith("|"):
+                cells = [c.strip() for c in lines[i].strip().strip("|").split("|")]
+                if not all(re.fullmatch(r":?-+:?", c) for c in cells if c):
+                    rows.append(cells)
+                i += 1
+            head, body = rows[0], rows[1:]
+            out.append('<div class="scroll"><table><tr>' + "".join(f"<th>{_inline(c)}</th>" for c in head) + "</tr>"
+                       + "".join("<tr>" + "".join(f"<td>{_inline(c)}</td>" for c in r) + "</tr>" for r in body)
+                       + "</table></div>")
+            continue
+        elif re.match(r"\s*([-*]|\d+\.)\s+", line):
+            flush()
+            num = re.match(r"\s*(\d+)\.", line)
+            tag, start = ("ol", f' start="{num.group(1)}"') if num else ("ul", "")
+            items = []
+            while i < len(lines) and lines[i].strip():
+                m2 = re.match(r"\s*([-*]|\d+\.)\s+(.*)", lines[i])
+                if m2:
+                    items.append(m2.group(2))
+                elif items:
+                    items[-1] += " " + lines[i].strip()  # continuation line
+                i += 1
+            out.append(f"<{tag}{start}>" + "".join(f"<li>{_inline(t)}</li>" for t in items) + f"</{tag}>")
+            continue
+        else:
+            para.append(line.strip())
+        i += 1
+    flush()
+    return "\n".join(out)
+
+
+def load_reports(session: str) -> list:
+    """SESSION/reports/*.md (debriefs written during the session), newest first."""
+    reports = []
+    for path in glob.glob(os.path.join(session, "reports", "*.md")):
+        text = open(path, encoding="utf-8").read()
+        m = re.search(r"^#\s+(.+)$", text, re.M)
+        body = re.sub(r"^#\s+.+\n?", "", text, count=1, flags=re.M) if m else text
+        reports.append({"name": os.path.basename(path), "title": m.group(1).strip() if m else os.path.basename(path),
+                        "updated": os.path.getmtime(path), "html": markdown_html(body)})
+    return sorted(reports, key=lambda r: -r["updated"])
 
 
 def build_data(session: str, out_file: str) -> dict:
@@ -216,6 +332,7 @@ def build_data(session: str, out_file: str) -> dict:
                       "r2": sept_fit.r2, "eoff_uJ": sept_fit.eoff_uJ},
         "gonogo": gonogo,
         "dtc": dtc,
+        "reports": load_reports(session),
     }
 
 
@@ -263,6 +380,7 @@ def write(session: str, out_file: str, watch: int | None = None) -> dict:
 
 def _signature(session: str) -> tuple:
     files = glob.glob(os.path.join(session, "configs", "*", "PhaseShift", "Voltage_*", "*"))
+    files += glob.glob(os.path.join(session, "reports", "*.md"))
     return tuple(sorted((f, os.path.getmtime(f)) for f in files if os.path.isfile(f)))
 
 

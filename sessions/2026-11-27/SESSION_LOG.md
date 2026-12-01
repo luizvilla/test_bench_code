@@ -26,10 +26,10 @@ Verdict (GO / NO-GO) and why:
 
 | | |
 |---|---|
-| Folders complete | /10 |
-| Missing or failed points, and why | |
-| Candidate capacitor-resonance frequencies (log only, excluded in #13) | |
-| Fit of P_remaining(f) | |
+| Folders complete | 10/10 (7/7 frames, FREQ exact, DMM 210/210, Vbus ≥ 59.83 V) |
+| Missing or failed points, and why | none |
+| Candidate capacitor-resonance frequencies (log only, excluded in #13) | 80–100 kHz: broad bend, P_remaining flat or falling at steps 2–7 (no single-point spike). 10 kHz (and 20 kHz low steps): triangle model invalid, L/R ≈ period |
+| Fit of P_remaining(f) | 3.5 A, 10–100 kHz: 28.06 mW/kHz · f + 1.669 W, R² 0.74 (Eoff 7.0 µJ); 30–70 kHz: 37.2 mW/kHz + 1.59 W, R² 0.989 (9.3 µJ). Debrief: [reports/B_grid_debrief.md](reports/B_grid_debrief.md) |
 
 ## Dead-time compensation A/B (optional)
 
@@ -91,6 +91,7 @@ Verdict (GO / NO-GO) and why:
 - **Low-frequency Ipeak:** at 10 kHz / 3.5 A the scope gives 5.7 A pp (Ipeak ≈ 2.85 A, not 3.5 A): L/R = 40 µH / 0.42 Ω ≈ 95 µs ≈ one period, the ramp is no longer linear and the phase formula overestimates Ipeak by ~20 %. For the low grid points trust AMPL/2, not `--ipeak phase`.
 - 15:1x: **grid reduced to 10 points: 10, 20, …, 100 kHz** (Luiz). B_grid regenerated (10 configs, trim −0.0004 up to 60 kHz); 50/60/70 kHz also in the grid (with trim) next to the anchors (without). README, run sheet, bench skill and command-center tests updated.
 - Note for the supervisor: `TDKZ650_1_U.open_hv_power_supply` sends `*IDN?` to every ttyACM port and, if none answers "TDK-LAMBDA", falls back to the config address `ASRL/dev/ttyACM0`, which is now the SPIN console. Do not start a run until the supply answers `*IDN?`.
+- 15:10–15:25: **B_grid run, 10/10 configs complete** (full run, not `--fast`; 90 s per config). Processed both ways (`B_grid_breakdown.csv`, `B_grid_breakdown_phase.csv`). At 3.5 A, P_remaining rises from 1.26 W (10 kHz) to 4.12 W (70 kHz), peaks at 80 kHz (4.17 W) and falls at 90/100 kHz (3.93/3.62 W); steps 2–7 flatten above 80 kHz. AMPL/2 is high at 90/100 kHz step 7 (3.77/3.84 A, ringing), so use the phase there. At 10 kHz AMPL does not rise steadily with the step and Irms > AMPL/2. Grid − anchors at 50/60/70 kHz: −0.08 / −0.26 / +0.13 W (repeatability ≈ ±0.25 W). Debrief written to `reports/B_grid_debrief.md`, shown at the top of the command center (new Reports section).
 
 ## Answers from Nicolas
 

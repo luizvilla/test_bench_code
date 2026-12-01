@@ -31,6 +31,19 @@ th{color:var(--ink2);font-weight:600} td.n{font-variant-numeric:tabular-nums;whi
 .note.bad{border-color:var(--bad)} .empty{color:var(--muted);font-style:italic}
 select{font:inherit;padding:2px 6px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:4px}
 .scroll{overflow-x:auto}
+details.report{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:8px 16px;margin:10px 0}
+details.report summary{cursor:pointer;font-weight:600;font-size:16px}
+details.report h3{font-size:15px;margin:18px 0 4px} details.report h4{font-size:14px;margin:14px 0 4px}
+details.report p,details.report li{font-size:14px;max-width:80ch} details.report ul,details.report ol{padding-left:22px}
+code{font-size:12.5px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:10px}
+.shots a{display:inline-block;min-width:1.4em;text-align:center}
+#viewer{position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:10;padding:16px}
+#viewer[hidden]{display:none}
+.vbox{background:var(--panel);border-radius:8px;padding:10px;max-width:100%;max-height:100%;display:flex;flex-direction:column;gap:8px}
+.vbar{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px}
+.vbar button{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:0 10px;margin-left:4px;cursor:pointer}
+#viewer-img{max-width:min(1024px,100%);max-height:calc(100vh - 90px);object-fit:contain;image-rendering:auto}
 </style>
 <!--__PLOTLY__-->
 </head>
@@ -40,6 +53,7 @@ select{font:inherit;padding:2px 6px;background:var(--panel);color:var(--ink);bor
 <div class="sub" id="meta"></div>
 <div id="errors"></div>
 <div class="cards" id="cards"></div>
+<div id="reports"></div>
 
 <h2>Anchors: go / no-go against September</h2>
 <div class="sub">Highest current step at the September frequencies. September: <span id="septfit"></span>. The verdict is yours: compare the deltas with September's scatter (residuals of a few mW).</div>
@@ -50,6 +64,40 @@ select{font:inherit;padding:2px 6px;background:var(--panel);color:var(--ink);bor
 <div class="sub">One series per current step (all plain groups together); September points and fit in black. Ringed points are resonance candidates (far off their step's line), flagged only. Click a legend entry to show or hide a step.</div>
 <div class="plot" id="p-rem"></div>
 <div class="scroll"><table id="fits"></table></div>
+
+<h2>Total losses minus conduction</h2>
+<div class="sub">P_in − (MOSFET conduction + inductor DCR). Unlike P_remaining, the capacitor ESR and dead-time diode terms stay in. Lines: the run with the most frequencies; other runs as open markers. Ipeak axis: <select id="swsrc"><option value="ipeak_A">AMPL/2 (measured)</option><option value="ipeak_phase_A">from the phase</option></select></div>
+<div class="grid2"><div class="plot" id="p-sw-f"></div><div class="plot" id="p-sw-i"></div></div>
+
+<h2>E in E·f: energy per period from P_in − conduction</h2>
+<div class="sub">At each current step, fits P_in − conduction = E·f + P₀ over the chosen band (run with the most frequencies). E is the energy lost per switching period; per switch it is E/4 (four turn-offs per period). Unless you tick the box, E still contains the capacitor ESR and dead-time diode energy.<br>
+Band <select id="ef-lo"></select> to <select id="ef-hi"></select> kHz ·
+Ipeak <select id="ef-src"><option value="ipeak_A">AMPL/2</option><option value="ipeak_phase_A">from the phase</option></select> ·
+E <select id="ef-unit"><option value="4">per switch</option><option value="1">per period</option></select> ·
+<label><input type="checkbox" id="ef-sub"> also subtract ESR + dead-time diode (= P_remaining)</label></div>
+<div class="grid2"><div class="plot" id="p-ef-f"></div><div class="plot" id="p-ef-i"></div></div>
+<div class="scroll"><table id="ef-table"></table></div>
+
+<h2>E against frequency, dead time subtracted</h2>
+<div class="sub">y = P_in − MOSFET conduction − inductor DCR − dead-time diode loss, with the dead-time terms recomputed from the inputs below:
+diode loss = n · V_diode · Ipeak · t_d · f, and the MOSFET conduction loses its dead-time share 4 · t_d · f · R_mos · Ipeak². The capacitor ESR stays in.
+If y = E·f + P₀ held, E would be flat in f: a bend at high frequency shows as E moving.<br>
+V_diode <input id="dt-vd" type="number" step="0.01" style="width:5em"> V ·
+t_d <input id="dt-td" type="number" step="10" style="width:5em"> ns ·
+diodes <input id="dt-n" type="number" step="1" style="width:3.5em"> ·
+E as <select id="dt-mode"><option value="ratio">(y − P₀)/f, P₀ from the band fit</option><option value="local">local slope Δy/Δf between neighbours</option></select> ·
+Ipeak <select id="dt-src"><option value="ipeak_phase_A">from the phase</option><option value="ipeak_A">AMPL/2</option></select>.
+Band and unit: the selectors of the section above.</div>
+<div class="plot" id="p-dt"></div>
+<div class="scroll"><table id="dt-table"></table></div>
+
+<h2>Leftover resistance: joint fit, corrected against previous</h2>
+<div class="sub">Tests the literature review's hypothesis that the subtraction leaves a resistance ΔR in: fits P_in − conduction = E_step·f + ΔR·Irms² + P₀,step over all steps at once
+(one ΔR shared by all steps, E and P₀ per step; Irms = scope RMS). Corrected = P_in − conduction − ΔR·Irms². Hollow markers and dotted lines: previous; filled markers: corrected; dashed: E·f + P₀ of the joint fit.<br>
+Band <select id="jr-lo"></select> to <select id="jr-hi"></select> kHz · E <select id="jr-unit"><option value="4">per switch</option><option value="1">per period</option></select></div>
+<div id="jr-note"></div>
+<div class="plot" id="p-jr"></div>
+<div class="scroll"><table id="jr-table"></table></div>
 
 <h2>Loss breakdown at the highest step</h2>
 <div class="plot" id="p-break"></div>
@@ -72,6 +120,11 @@ select{font:inherit;padding:2px 6px;background:var(--panel);color:var(--ink);bor
 
 <h2>Configs</h2>
 <div id="configs"></div>
+<div id="viewer" hidden><div class="vbox">
+  <div class="vbar"><b id="viewer-title"></b><span>
+    <button id="viewer-prev" title="previous (←)">‹</button><button id="viewer-next" title="next (→)">›</button>
+    <a id="viewer-open" target="_blank">open</a><button id="viewer-close" title="close (Esc)">✕</button></span></div>
+  <img id="viewer-img" alt="scope screenshot"></div></div>
 </main>
 <script>
 const D = /*__DATA__*/null;
@@ -121,6 +174,11 @@ if (D.fits.length) {
     <div class="sub">+ ${f3(top.intercept_W)} W · Eoff ${top.eoff_uJ.toFixed(3)} µJ · R² ${top.r2.toFixed(4)} · ${top.n} points<br>September: ${(D.september.slope_W_per_kHz*1000).toFixed(2)} mW/kHz + ${f3(D.september.intercept_W)} W</div></div>`);
 }
 
+// ---------------------------------------------------------------- reports (SESSION/reports/*.md, newest open)
+if ((D.reports || []).length)
+  $("reports").innerHTML = `<h2>Reports</h2>` + D.reports.map((r, i) => `<details class="report"${i === 0 ? " open" : ""}>
+    <summary>${esc(r.title)} <span class="sub" style="font-weight:400">· ${esc(r.name)} · ${new Date(r.updated*1000).toLocaleString()}</span></summary>${r.html}</details>`).join("");
+
 // ---------------------------------------------------------------- go / no-go
 const S = D.september;
 $("septfit").textContent = `${(S.slope_W_per_kHz*1000).toFixed(2)} mW/kHz · f + ${S.intercept_W.toFixed(3)} W (R² ${S.r2.toFixed(4)}, Eoff ${S.eoff_uJ.toFixed(3)} µJ)`;
@@ -155,6 +213,167 @@ plot("p-rem", remTraces, layout("f (kHz)", "P_remaining (W)"));
 $("fits").innerHTML = D.fits.length ? `<tr><th>Step</th><th>Points</th><th>Slope (mW/kHz)</th><th>Intercept (W)</th><th>Eoff (µJ, 1 switch)</th><th>R²</th></tr>` +
   D.fits.map(f => `<tr><td>${f.step}</td><td class="n">${f.n}</td><td class="n">${(f.slope_W_per_kHz*1000).toFixed(2)}</td><td class="n">${f3(f.intercept_W)}</td><td class="n">${f.eoff_uJ.toFixed(3)}</td><td class="n">${f.r2.toFixed(4)}</td></tr>`).join("") +
   `<tr><td>September</td><td class="n">3</td><td class="n">${(S.slope_W_per_kHz*1000).toFixed(2)}</td><td class="n">${f3(S.intercept_W)}</td><td class="n">${S.eoff_uJ.toFixed(3)}</td><td class="n">${S.r2.toFixed(4)}</td></tr>` : "";
+
+// ---------------------------------------------------------------- total minus conduction, vs f and vs Ipeak
+const swW = p => p.p_in_W == null || p.p_mos_W == null || p.p_inductor_W == null ? null : p.p_in_W - p.p_mos_W - p.p_inductor_W;
+const runs = [...new Set(P.map(p => p.run))];
+const mainRun = runs.sort((a, b) => new Set(P.filter(p => p.run === b).map(p => p.f_kHz)).size - new Set(P.filter(p => p.run === a).map(p => p.f_kHz)).size)[0];
+const swHover = p => hover(p) + `<br>P_in − conduction ${f3(swW(p))} W`;
+function drawSw() {
+  const src = $("swsrc").value, pal = ["#2a78d6", "#e8743b", "#19a979", "#d03b3a", "#945ecf", "#13a4b4", "#b07800", "#525df4", "#bf399e", "#6c8893"];
+  const tf = [];
+  steps.forEach((s, i) => {
+    for (const r of runs) {
+      const pts = P.filter(p => p.step === s && p.run === r && swW(p) != null).sort((a, b) => a.f_kHz - b.f_kHz);
+      if (!pts.length) continue;
+      const main = r === mainRun;
+      tf.push({name: main ? `step ${s}` : `${r} step ${s}`, legendgroup: `s${s}`, showlegend: main, x: pts.map(p => p.f_kHz), y: pts.map(swW),
+               text: pts.map(swHover), hoverinfo: "text", type: "scatter", mode: main ? "lines+markers" : "markers",
+               marker: {color: pal[i % pal.length], symbol: main ? "circle" : "circle-open", size: main ? 6 : 9}, line: {color: pal[i % pal.length]}});
+    }
+  });
+  plot("p-sw-f", tf, layout("f (kHz)", "P_in − conduction (W)"));
+  const freqs = [...new Set(P.map(p => p.f_kHz))].sort((a, b) => a - b), ti = [];
+  freqs.forEach((f, i) => {
+    for (const r of runs) {
+      const pts = P.filter(p => p.f_kHz === f && p.run === r && swW(p) != null && p[src] != null).sort((a, b) => a.step - b.step);
+      if (!pts.length) continue;
+      const main = r === mainRun, c = `hsl(${Math.round(250 - 250 * i / Math.max(1, freqs.length - 1))},65%,50%)`;
+      ti.push({name: main ? `${f} kHz` : `${r} ${f} kHz`, legendgroup: `f${f}`, showlegend: main, x: pts.map(p => p[src]), y: pts.map(swW),
+               text: pts.map(swHover), hoverinfo: "text", type: "scatter", mode: main ? "lines+markers" : "markers",
+               marker: {color: c, symbol: main ? "circle" : "circle-open", size: main ? 6 : 9}, line: {color: c}});
+    }
+  });
+  plot("p-sw-i", ti, layout(src === "ipeak_A" ? "Ipeak = AMPL/2 (A)" : "Ipeak from phase (A)", "P_in − conduction (W)"));
+}
+$("swsrc").onchange = drawSw; drawSw();
+
+// ---------------------------------------------------------------- E in E·f, per step
+function linfit(x, y) {
+  const n = x.length; if (n < 3) return null;
+  const mx = x.reduce((a, b) => a + b) / n, my = y.reduce((a, b) => a + b) / n;
+  let sxx = 0, sxy = 0, syy = 0; x.forEach((xi, i) => { sxx += (xi - mx) ** 2; sxy += (xi - mx) * (y[i] - my); syy += (y[i] - my) ** 2; });
+  const a = sxy / sxx, b = my - a * mx, ssr = y.reduce((acc, yi, i) => acc + (yi - a * x[i] - b) ** 2, 0);
+  return {a, b, r2: syy ? 1 - ssr / syy : 1, se: Math.sqrt(ssr / Math.max(1, n - 2) / sxx), n};
+}
+const efFreqs = [...new Set(P.filter(p => p.run === mainRun).map(p => p.f_kHz))].sort((a, b) => a - b);
+$("ef-lo").innerHTML = efFreqs.map(f => `<option${f === (efFreqs.includes(30) ? 30 : efFreqs[0]) ? " selected" : ""}>${f}</option>`).join("");
+$("ef-hi").innerHTML = efFreqs.map(f => `<option${f === (efFreqs.includes(70) ? 70 : efFreqs.at(-1)) ? " selected" : ""}>${f}</option>`).join("");
+function drawEf() {
+  const lo = +$("ef-lo").value, hi = +$("ef-hi").value, src = $("ef-src").value, div = +$("ef-unit").value, sub = $("ef-sub").checked;
+  const unit = div === 4 ? "µJ per switch" : "µJ per period";
+  const yv = p => { const w = swW(p); return w == null ? null : sub ? (p.p_cap_esr_W == null || p.p_diode_deadtime_W == null ? null : w - p.p_cap_esr_W - p.p_diode_deadtime_W) : w; };
+  const pal = ["#2a78d6", "#e8743b", "#19a979", "#d03b3a", "#945ecf", "#13a4b4", "#b07800", "#525df4", "#bf399e", "#6c8893"];
+  const tf = [], rows = [];
+  steps.forEach((s, i) => {
+    const all = P.filter(p => p.run === mainRun && p.step === s && yv(p) != null).sort((a, b) => a.f_kHz - b.f_kHz);
+    const inb = all.filter(p => p.f_kHz >= lo && p.f_kHz <= hi), out = all.filter(p => !inb.includes(p));
+    const c = pal[i % pal.length];
+    tf.push({name: `step ${s}`, legendgroup: `e${s}`, x: inb.map(p => p.f_kHz), y: inb.map(yv), text: inb.map(swHover), hoverinfo: "text", type: "scatter", mode: "markers", marker: {color: c, size: 7}});
+    if (out.length) tf.push({name: `step ${s} (outside band)`, legendgroup: `e${s}`, showlegend: false, x: out.map(p => p.f_kHz), y: out.map(yv), text: out.map(swHover), hoverinfo: "text", type: "scatter", mode: "markers", marker: {color: c, size: 7, symbol: "circle-open", opacity: 0.6}});
+    const fit = linfit(inb.map(p => p.f_kHz * 1e3), inb.map(yv));
+    if (!fit) return;
+    const xs2 = [Math.min(...all.map(p => p.f_kHz)), Math.max(...all.map(p => p.f_kHz))];
+    tf.push({name: `fit step ${s}`, legendgroup: `e${s}`, showlegend: false, x: xs2, y: xs2.map(x => fit.a * x * 1e3 + fit.b), type: "scatter", mode: "lines", line: {color: c, dash: "dot", width: 1.5}, hoverinfo: "skip"});
+    const ips = inb.map(p => p[src]).filter(x => x != null);
+    rows.push({s, ip: ips.length ? ips.reduce((a, b) => a + b) / ips.length : null, e: fit.a * 1e6 / div, se: fit.se * 1e6 / div, p0: fit.b, r2: fit.r2, n: fit.n, c});
+  });
+  plot("p-ef-f", tf, layout("f (kHz)", sub ? "P_remaining (W)" : "P_in − conduction (W)", {showlegend: false}));
+  const ok = rows.filter(r => r.ip != null);
+  const ti = [{name: `E, ${lo}–${hi} kHz`, x: ok.map(r => r.ip), y: ok.map(r => r.e), error_y: {type: "data", array: ok.map(r => r.se), visible: true, color: css("--ink2")},
+               text: ok.map(r => `step ${r.s} · Ipeak ${f2(r.ip)} A<br>E ${f2(r.e)} ± ${f2(r.se)} ${unit}<br>P₀ ${f3(r.p0)} W · R² ${r.r2.toFixed(3)} · ${r.n} points`), hoverinfo: "text",
+               type: "scatter", mode: "lines+markers", marker: {size: 9, color: ok.map(r => r.c)}, line: {color: css("--ink2"), width: 1}},
+              {name: "September (P_remaining fit)", x: [3.5], y: [S.eoff_uJ * 4 / div], type: "scatter", mode: "markers", marker: {symbol: "x", size: 12, color: css("--ink")}}];
+  plot("p-ef-i", ti, layout(src === "ipeak_A" ? "Ipeak = AMPL/2 (A)" : "Ipeak from phase (A)", `E (${unit})`, {legend: {orientation: "h", y: -0.2}}));
+  $("ef-table").innerHTML = `<tr><th>Step</th><th>Ipeak (A)</th><th>E (${unit})</th><th>± (1σ)</th><th>P₀ (W)</th><th>R²</th><th>Points</th></tr>` +
+    rows.map(r => `<tr><td>${r.s}</td><td class="n">${f2(r.ip)}</td><td class="n">${f2(r.e)}</td><td class="n">${f2(r.se)}</td><td class="n">${f3(r.p0)}</td><td class="n">${r.r2.toFixed(3)}</td><td class="n">${r.n}</td></tr>`).join("");
+}
+["ef-lo", "ef-hi", "ef-src", "ef-unit", "ef-sub"].forEach(id => $(id).onchange = drawEf); drawEf();
+
+// ---------------------------------------------------------------- E against f, dead time subtracted
+const p0 = P.find(p => p.v_diode_V != null) || {};
+$("dt-vd").value = p0.v_diode_V ?? 0.845; $("dt-td").value = Math.round((p0.td_us ?? 0.3) * 1000); $("dt-n").value = p0.n_diodes_deadtime ?? 4;
+function drawDt() {
+  const vd = +$("dt-vd").value, td = +$("dt-td").value * 1e-9, nd = +$("dt-n").value, src = $("dt-src").value, mode = $("dt-mode").value;
+  const lo = +$("ef-lo").value, hi = +$("ef-hi").value, div = +$("ef-unit").value, unit = div === 4 ? "µJ per switch" : "µJ per period";
+  const yv = p => {
+    const ip = p[src], f = p.f_kHz * 1e3;
+    if (ip == null || p.p_in_W == null || p.p_mos_raw_W == null || p.p_inductor_W == null) return null;
+    return p.p_in_W - (p.p_mos_raw_W - 4 * td * f * p.r_mos2_ohm * ip * ip) - p.p_inductor_W - nd * vd * ip * td * f;
+  };
+  const pal = ["#2a78d6", "#e8743b", "#19a979", "#d03b3a", "#945ecf", "#13a4b4", "#b07800", "#525df4", "#bf399e", "#6c8893"];
+  const tr = [], rows = [], fcols = efFreqs;
+  steps.forEach((s, i) => {
+    const pts = P.filter(p => p.run === mainRun && p.step === s && yv(p) != null).sort((a, b) => a.f_kHz - b.f_kHz);
+    const inb = pts.filter(p => p.f_kHz >= lo && p.f_kHz <= hi), fit = linfit(inb.map(p => p.f_kHz * 1e3), inb.map(yv));
+    if (!fit) return;
+    const c = pal[i % pal.length];
+    let xs3, es;
+    if (mode === "ratio") { xs3 = pts.map(p => p.f_kHz); es = pts.map(p => (yv(p) - fit.b) / (p.f_kHz * 1e3) * 1e6 / div); }
+    else { xs3 = pts.slice(1).map((p, k) => (p.f_kHz + pts[k].f_kHz) / 2); es = pts.slice(1).map((p, k) => (yv(p) - yv(pts[k])) / ((p.f_kHz - pts[k].f_kHz) * 1e3) * 1e6 / div); }
+    const ipm = inb.map(p => p[src]).reduce((a, b) => a + b, 0) / inb.length;
+    tr.push({name: `step ${s} (${f2(ipm)} A)`, legendgroup: `d${s}`, x: xs3, y: es, type: "scatter", mode: "lines+markers", marker: {color: c, size: 7}, line: {color: c},
+             text: xs3.map((x, k) => `step ${s} · ${x} kHz<br>E ${f2(es[k])} ${unit}`), hoverinfo: "text"});
+    tr.push({name: `band fit step ${s}`, legendgroup: `d${s}`, showlegend: false, x: [lo, hi], y: [fit.a * 1e6 / div, fit.a * 1e6 / div], type: "scatter", mode: "lines", line: {color: c, dash: "dot", width: 1.5}, hoverinfo: "skip"});
+    rows.push({s, ip: ipm, fit: fit.a * 1e6 / div, byF: Object.fromEntries(xs3.map((x, k) => [x, es[k]]))});
+  });
+  plot("p-dt", tr, layout("f (kHz)", `E (${unit})`, {shapes: [{type: "rect", xref: "x", yref: "paper", x0: lo, x1: hi, y0: 0, y1: 1, fillcolor: css("--line"), opacity: 0.35, line: {width: 0}, layer: "below"}]}));
+  const cols = [...new Set(rows.flatMap(r => Object.keys(r.byF).map(Number)))].sort((a, b) => a - b);
+  $("dt-table").innerHTML = `<tr><th>Step</th><th>Ipeak (A)</th><th>Band fit (${lo}–${hi} kHz)</th>${cols.map(c => `<th>${c} kHz</th>`).join("")}</tr>` +
+    rows.map(r => `<tr><td>${r.s}</td><td class="n">${f2(r.ip)}</td><td class="n"><b>${f2(r.fit)}</b></td>${cols.map(c => `<td class="n">${f2(r.byF[c])}</td>`).join("")}</tr>`).join("") +
+    `<tr><td colspan="${cols.length + 3}" class="sub">E in ${unit}; shaded: fit band. Dead-time diode energy per period at 3.5 A with these inputs: ${f2(nd * vd * 3.5 * td * 1e6)} µJ (${f2(nd * vd * 3.5 * td * 1e6 / 4)} per switch).</td></tr>`;
+}
+["dt-vd", "dt-td", "dt-n", "dt-mode", "dt-src"].forEach(id => $(id).oninput = $(id).onchange = drawDt);
+["ef-lo", "ef-hi", "ef-unit"].forEach(id => $(id).addEventListener("change", drawDt)); drawDt();
+
+// ---------------------------------------------------------------- joint fit with a leftover resistance
+function lstsq(X, y) {  // normal equations + Gauss-Jordan; returns coefficients, covariance, residuals
+  const m = X[0].length, A = [...Array(m)].map(() => Array(m).fill(0)), b = Array(m).fill(0);
+  X.forEach((r, i) => { for (let j = 0; j < m; j++) { b[j] += r[j] * y[i]; for (let k = 0; k < m; k++) A[j][k] += r[j] * r[k]; } });
+  const M = A.map((r, i) => [...r, ...[...Array(m)].map((_, j) => +(i === j))]), c = b.slice();
+  for (let i = 0; i < m; i++) {
+    let piv = i; for (let k = i + 1; k < m; k++) if (Math.abs(M[k][i]) > Math.abs(M[piv][i])) piv = k;
+    [M[i], M[piv]] = [M[piv], M[i]]; [c[i], c[piv]] = [c[piv], c[i]];
+    const d = M[i][i]; if (Math.abs(d) < 1e-300) return null;
+    for (let j = 0; j < 2 * m; j++) M[i][j] /= d; c[i] /= d;
+    for (let k = 0; k < m; k++) if (k !== i) { const f = M[k][i]; for (let j = 0; j < 2 * m; j++) M[k][j] -= f * M[i][j]; c[k] -= f * c[i]; }
+  }
+  const res = y.map((yi, i) => yi - X[i].reduce((a, x, j) => a + x * c[j], 0)), ssr = res.reduce((a, r) => a + r * r, 0), dof = Math.max(1, y.length - m);
+  return {c, cov: M.map(r => r.slice(m).map(v => v * ssr / dof)), res};
+}
+$("jr-lo").innerHTML = efFreqs.map(f => `<option${f === (efFreqs.includes(30) ? 30 : efFreqs[0]) ? " selected" : ""}>${f}</option>`).join("");
+$("jr-hi").innerHTML = efFreqs.map(f => `<option${f === efFreqs.at(-1) ? " selected" : ""}>${f}</option>`).join("");
+function drawJr() {
+  const lo = +$("jr-lo").value, hi = +$("jr-hi").value, div = +$("jr-unit").value, unit = div === 4 ? "µJ per switch" : "µJ per period";
+  const all = P.filter(p => p.run === mainRun && swW(p) != null && p.irms_used_A != null);
+  const inb = all.filter(p => p.f_kHz >= lo && p.f_kHz <= hi), st = steps.filter(s => inb.some(p => p.step === s && true));
+  const ok = st.filter(s => inb.filter(p => p.step === s).length >= 3);
+  const pts = inb.filter(p => ok.includes(p.step));
+  const X = pts.map(p => { const r = Array(2 * ok.length + 1).fill(0), k = ok.indexOf(p.step); r[2 * k] = p.f_kHz * 1e3; r[2 * k + 1] = 1; r.at(-1) || 0; r[2 * ok.length] = p.irms_used_A ** 2; return r; });
+  const fit = pts.length > 2 * ok.length + 1 ? lstsq(X, pts.map(swW)) : null;
+  if (!fit) { $("jr-note").innerHTML = '<p class="empty">Not enough points in the band (needs at least 3 frequencies per step).</p>'; plot("p-jr", [], {}); $("jr-table").innerHTML = ""; return; }
+  const dR = fit.c.at(-1), dRse = Math.sqrt(fit.cov.at(-1).at(-1)), rms = Math.sqrt(fit.res.reduce((a, r) => a + r * r, 0) / fit.res.length);
+  const sig = Math.abs(dR) > 2 * dRse;
+  $("jr-note").innerHTML = `<div class="note${sig ? "" : " bad"}">ΔR = <b>${(dR * 1e3).toFixed(0)} ± ${(dRse * 1e3).toFixed(0)} mΩ</b> (1σ) over ${lo}–${hi} kHz, ${pts.length} points · residual ${(rms * 1e3).toFixed(0)} mW rms. ` +
+    (sig ? "ΔR is significant at 2σ." : "ΔR is not significant at 2σ: within a step Irms² falls almost linearly with f, so ΔR·Irms² and E·f are nearly interchangeable and a constant ΔR cannot make a knee.") + `</div>`;
+  const pal = ["#2a78d6", "#e8743b", "#19a979", "#d03b3a", "#945ecf", "#13a4b4", "#b07800", "#525df4", "#bf399e", "#6c8893"], tr = [], rows = [];
+  ok.forEach(s => {
+    const i = steps.indexOf(s), c = pal[i % pal.length], k = ok.indexOf(s), E = fit.c[2 * k], P0 = fit.c[2 * k + 1];
+    const sp = all.filter(p => p.step === s).sort((a, b) => a.f_kHz - b.f_kHz), corr = p => swW(p) - dR * p.irms_used_A ** 2;
+    tr.push({name: `step ${s} previous`, legendgroup: `j${s}`, showlegend: false, x: sp.map(p => p.f_kHz), y: sp.map(swW), type: "scatter", mode: "lines+markers",
+             marker: {color: c, symbol: "circle-open", size: 8}, line: {color: c, dash: "dot", width: 1}, text: sp.map(p => `step ${s} · ${p.f_kHz} kHz<br>previous ${f3(swW(p))} W`), hoverinfo: "text"});
+    tr.push({name: `step ${s}`, legendgroup: `j${s}`, x: sp.map(p => p.f_kHz), y: sp.map(corr), type: "scatter", mode: "markers", marker: {color: c, size: 7},
+             text: sp.map(p => `step ${s} · ${p.f_kHz} kHz<br>corrected ${f3(corr(p))} W (ΔR·Irms² ${f3(dR * p.irms_used_A ** 2)} W)`), hoverinfo: "text"});
+    tr.push({name: `fit ${s}`, legendgroup: `j${s}`, showlegend: false, x: [lo, hi], y: [E * lo * 1e3 + P0, E * hi * 1e3 + P0], type: "scatter", mode: "lines", line: {color: c, dash: "dash", width: 1.5}, hoverinfo: "skip"});
+    const plain = linfit(sp.filter(p => p.f_kHz >= lo && p.f_kHz <= hi).map(p => p.f_kHz * 1e3), sp.filter(p => p.f_kHz >= lo && p.f_kHz <= hi).map(swW));
+    const ip = sp.map(p => p.ipeak_phase_A).filter(x => x != null);
+    rows.push({s, ip: ip.reduce((a, b) => a + b, 0) / ip.length, prev: plain ? plain.a * 1e6 / div : null, E: E * 1e6 / div, Ese: Math.sqrt(fit.cov[2 * k][2 * k]) * 1e6 / div, P0});
+  });
+  plot("p-jr", tr, layout("f (kHz)", "P_in − conduction (W)", {shapes: [{type: "rect", xref: "x", yref: "paper", x0: lo, x1: hi, y0: 0, y1: 1, fillcolor: css("--line"), opacity: 0.35, line: {width: 0}, layer: "below"}]}));
+  $("jr-table").innerHTML = `<tr><th>Step</th><th>Ipeak, phase (A)</th><th>E previous: line, same band (${unit})</th><th>E joint fit (${unit})</th><th>± (1σ)</th><th>P₀ joint (W)</th></tr>` +
+    rows.map(r => `<tr><td>${r.s}</td><td class="n">${f2(r.ip)}</td><td class="n">${f2(r.prev)}</td><td class="n"><b>${f2(r.E)}</b></td><td class="n">${f2(r.Ese)}</td><td class="n">${f3(r.P0)}</td></tr>`).join("");
+}
+["jr-lo", "jr-hi", "jr-unit"].forEach(id => $(id).onchange = drawJr); drawJr();
 
 // ---------------------------------------------------------------- breakdown
 const T = byStep(D.top_step);
@@ -193,20 +412,46 @@ $("reso").innerHTML = reso.length ? `<table><tr><th>Run</th><th>f (kHz)</th><th>
 $("dtc").innerHTML = D.dtc.length ? `<table><tr><th>Run</th><th>f (kHz)</th><th>P_rem comp off (W)</th><th>P_rem comp on (W)</th><th>Δ</th></tr>` +
   D.dtc.map(r => `<tr><td>${esc(r.run)}</td><td class="n">${r.f_kHz}</td><td class="n">${f3(r.p_remaining_off_W)}</td><td class="n">${f3(r.p_remaining_on_W)}</td><td class="n">${r.p_remaining_on_W != null && r.p_remaining_off_W != null ? sgn(r.p_remaining_on_W - r.p_remaining_off_W) : "–"}</td></tr>`).join("") + "</table>"
   : '<p class="empty">No group with <code>"DeadTimeComp": 1</code> has run.</p>';
+const SHOTS = [];
 $("configs").innerHTML = Object.entries(D.groups).map(([g, fs]) => `<h3 style="font-size:15px;margin:14px 0 4px">${esc(g)}</h3><div class="scroll"><table>
   <tr><th>f (kHz)</th><th>Status</th><th>Scope frames</th><th>Scope FREQ (kHz)</th><th>DMM samples V / I</th><th>Screenshots</th><th>Updated</th></tr>` +
   fs.map(f => { const [ic, cl] = STATUS[f.status];
     const fq = f.scope_freq_Hz.filter(x => x != null), off = fq.some(x => Math.abs(x/1000 - f.f_kHz) > 0.02*f.f_kHz);
-    const shots = f.shots.length ? f.shots.slice(0, 8).map((s, i) => `<a href="${esc(s)}">${i + 1}</a>`).join(" ") + (f.shots.length > 8 ? ` +${f.shots.length - 8}` : "") : "–";
+    const shots = f.shots.length ? ["frame", "inverted", "high"].map(k => {
+      const ss = f.shots.filter(x => x.kind === k); if (!ss.length) return "";
+      return `<span class="shots"><span class="sub">${k === "high" ? "" : k + " "}</span>` + ss.map(x =>
+        `<a href="${esc(x.href)}" data-shot="${SHOTS.push({href: x.href, title: `${g} · ${f.f_kHz} kHz · ${x.label}`}) - 1}">${esc(k === "inverted" ? x.label.replace("inv ", "") : x.label)}</a>`).join(" ") + "</span>";
+    }).filter(Boolean).join("<br>") : "–";
     return `<tr><td class="n">${f.f_kHz}</td><td><span class="badge b-${cl}">${ic} ${f.status}</span></td>
       <td class="n">${f.status === "not run" ? "–" : `<span class="${f.frames < (f.expected_frames || 0) ? "badge b-bad" : ""}">${f.frames} / ${f.expected_frames ?? "?"}</span>`}</td>
       <td class="n">${fq.length ? `<span class="${off ? "badge b-bad" : ""}">${fq.map(x => (x/1000).toFixed(2)).join(", ")}</span>` : "–"}</td>
       <td class="n">${(f.dmm.V || []).length} / ${(f.dmm.I || []).length}</td><td>${shots}</td><td class="n">${ago(f.updated)}</td></tr>`; }).join("") + "</table></div>").join("");
 
+// ---------------------------------------------------------------- screenshot viewer (← → to browse, Esc to close)
+let shotAt = -1;
+function showShot(i) {
+  shotAt = (i + SHOTS.length) % SHOTS.length;
+  $("viewer-img").src = SHOTS[shotAt].href; $("viewer-title").textContent = SHOTS[shotAt].title;
+  $("viewer-open").href = SHOTS[shotAt].href; $("viewer").hidden = false;
+}
+document.addEventListener("click", ev => {
+  const a = ev.target.closest("a[data-shot]"); if (!a) return;
+  ev.preventDefault(); showShot(+a.dataset.shot);
+});
+$("viewer").onclick = ev => { if (ev.target.id === "viewer" || ev.target.id === "viewer-close") $("viewer").hidden = true; };
+$("viewer-prev").onclick = () => showShot(shotAt - 1); $("viewer-next").onclick = () => showShot(shotAt + 1);
+addEventListener("keydown", ev => {
+  if ($("viewer").hidden) return;
+  if (ev.key === "Escape") $("viewer").hidden = true;
+  else if (ev.key === "ArrowLeft") showShot(shotAt - 1);
+  else if (ev.key === "ArrowRight") showShot(shotAt + 1);
+});
+$("viewer-img").onerror = () => { $("viewer-title").textContent += " · image not found (rerun tools/command_center.py)"; };
+
 // ---------------------------------------------------------------- live reload (skipped while you are zooming or hovering)
 if (WATCH) {
   let touched = 0; ["mousedown", "wheel", "keydown", "touchstart"].forEach(ev => addEventListener(ev, () => touched = Date.now(), {passive: true}));
-  setInterval(() => { if (Date.now() - touched > 45000) location.reload(); }, Math.max(5, WATCH) * 1000);
+  setInterval(() => { if (Date.now() - touched > 45000 && $("viewer").hidden) location.reload(); }, Math.max(5, WATCH) * 1000);
 }
 </script>
 </body>
